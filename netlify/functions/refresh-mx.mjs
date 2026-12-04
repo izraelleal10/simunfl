@@ -1,4 +1,3 @@
-// Se ejecuta sola y solo despierta a la función de segundo plano de Liga MX.
 export default async () => {
   const base = process.env.URL || process.env.DEPLOY_URL;
   const r = await fetch(base + '/.netlify/functions/refresh-mx-background', { method: 'POST' });
