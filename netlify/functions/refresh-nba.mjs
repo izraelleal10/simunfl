@@ -1,4 +1,3 @@
-// Se ejecuta sola todos los días y solo despierta a la función de segundo plano de la NBA.
 export default async () => {
   const base = process.env.URL || process.env.DEPLOY_URL;
   const r = await fetch(base + '/.netlify/functions/refresh-nba-background', { method: 'POST' });
