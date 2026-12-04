@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Simulador NFL Semana 13</title>
+<title>Simulador NFL</title>
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#0e2b1e">
 <meta name="mobile-web-app-capable" content="yes">
@@ -674,6 +674,7 @@ const T = {
   PHI:['Filadelfia','Eagles','#1FA38A',4,7,0], PIT:['Pittsburgh','Steelers','#FFC20E',7,4,0], SEA:['Seattle','Seahawks','#7CCB3A',6,5,0],
   SF:['San Francisco','49ers','#C8202A',10,1,0], TB:['Tampa Bay','Buccaneers','#D8322B',3,8,0], TEN:['Tennessee','Titans','#5EA6E8',1,10,0],
   WAS:['Washington','Commanders','#B03A54',5,5,1],
+  BAL:['Baltimore','Ravens','#8A5FD6',6,6,0], IND:['Indianápolis','Colts','#3A7BD5',6,6,0], LV:['Las Vegas','Raiders','#A5ACAF',3,9,0], NYJ:['Nueva York','Jets','#2E9E62',3,9,0],
 };
 const hs = (s) => { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; };
 const TEAMS = {};
@@ -754,7 +755,7 @@ function stakes(ab) {
   return { m: 0.4, txt: 'Con pocas opciones de playoff', cls: 'low' };
 }
 const stakesAdj = (ab) => (stakes(ab).m - 0.65) * 2.5;
-function effRoster(ab) { const r = ROSTER[ab].slice(); const s = SUBS[ab] || {}; ROLES.forEach((k, i) => { if (s[k]) r[i] = s[k]; }); return r; }
+function effRoster(ab) { const r = (ROSTER[ab] || ['QB', 'RB', 'WR 1', 'WR 2', 'WR 3', 'TE']).slice(); const s = SUBS[ab] || {}; ROLES.forEach((k, i) => { if (s[k]) r[i] = s[k]; }); return r; }
 function injAdj(ab) { let a = QBLOSS[ab] || 0; const i = INJ[ab] || {}; for (const r in i) { if (i[r] === 'Q') a -= r === 'qb' ? 1 : 0.25; else if (r !== 'qb') a -= 0.7; } return a; }
 function fullNames(ab) { const o = {}; const e = effRoster(ab); ROLES.forEach((r, i) => (o[r] = clean(e[i]))); o.rb2 = o.rb; return o; }
 function labelsFor(ab) {
@@ -782,6 +783,34 @@ const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 const fmtTime = (iso) => new Date(iso).toLocaleTimeString('es-MX', { hour: 'numeric', minute: '2-digit' });
 const fmtDay = (iso) => cap(new Date(iso).toLocaleDateString('es-MX', { weekday: 'long', day: 'numeric', month: 'long' }));
 const dayKey = (iso) => new Date(iso).toLocaleDateString('es-MX', { year: 'numeric', month: '2-digit', day: '2-digit' });
+
+
+/* ---------- datos en vivo (Netlify) ---------- */
+// Si el sitio está en Netlify, /api/data trae calendario, récords, lesiones, titulares y clima al día.
+// Si no responde (sin internet, archivo local, primera vez), la app usa los datos incluidos arriba.
+let WEEKLABEL = 'Semana 13', LIVE_AT = null;
+function replaceObj(o, n) { for (const k in o) delete o[k]; Object.assign(o, n || {}); }
+function applyLive(d) {
+  if (!d || d.empty || !Array.isArray(d.games)) return false;
+  const games = d.games.filter((g) => TEAMS[g.away] && TEAMS[g.home]).map((g) => ({ id: g.away + '-' + g.home, away: g.away, home: g.home, start: g.start, title: g.title || '', prior: typeof g.prior === 'number' ? g.prior : null }));
+  if (!games.length) return false;
+  GAMES.length = 0; games.forEach((g) => GAMES.push(g));
+  for (const k in d.records || {}) if (TEAMS[k]) { TEAMS[k].w = d.records[k][0]; TEAMS[k].l = d.records[k][1]; TEAMS[k].t = d.records[k][2] || 0; }
+  if (d.conf && Object.keys(d.conf).length) replaceObj(CONF, d.conf);
+  Object.assign(ROSTER, d.roster || {});
+  replaceObj(INJ, d.inj); replaceObj(SUBS, d.subs); replaceObj(OUTS, d.outs); replaceObj(QBLOSS, d.qbloss);
+  replaceObj(WX, d.wx); replaceObj(DOME, d.dome);
+  WEEKLABEL = d.weekLabel || WEEKLABEL; LIVE_AT = d.updated || null;
+  return true;
+}
+async function loadLive() {
+  try {
+    const ctl = new AbortController(); const to = setTimeout(() => ctl.abort(), 4500);
+    const r = await fetch('/api/data', { signal: ctl.signal }); clearTimeout(to);
+    if (!r.ok) return false;
+    return applyLive(await r.json());
+  } catch (e) { return false; }
+}
 
 /* ---------- inicio ---------- */
 function renderHome() {
@@ -811,7 +840,7 @@ function renderHome() {
     });
     box.appendChild(d);
   });
-  $('#tzNote').textContent = 'Horarios en tu zona: ' + Intl.DateTimeFormat().resolvedOptions().timeZone.replace('_', ' ');
+  $('#tzNote').textContent = 'Horarios en tu zona: ' + Intl.DateTimeFormat().resolvedOptions().timeZone.replace('_', ' ') + (LIVE_AT ? ' · Datos actualizados: ' + new Date(LIVE_AT).toLocaleString('es-MX', { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : '');
   // simulación rápida de 1,000 juegos por partido, uno por turno para no trabar la página
   let i = 0;
   (function next() {
@@ -1287,7 +1316,7 @@ function openGame(id) {
 function route() {
   const m = /^#g-([A-Z]+-[A-Z]+)$/.exec(location.hash);
   if (m) { openGame(m[1]); }
-  else { simToken++; R.ready = false; $('#sim').hidden = true; $('#home').hidden = false; $('#topSub').textContent = 'Semana 13'; document.title = 'Simulador NFL Semana 13'; }
+  else { simToken++; R.ready = false; $('#sim').hidden = true; $('#home').hidden = false; $('#topSub').textContent = WEEKLABEL; document.title = 'Simulador NFL ' + WEEKLABEL; }
 }
 
 $('#bPlay').addEventListener('click', () => { if (R.done) { jump(0, true); } R.playing = !R.playing; syncPlayBtn(); });
@@ -1307,8 +1336,7 @@ document.addEventListener('keydown', (e) => {
 window.addEventListener('resize', resize);
 window.addEventListener('hashchange', route);
 
-renderHome();
-route();
+loadLive().then(() => { renderHome(); route(); });
 requestAnimationFrame((t) => { lastFrame = t; resize(); requestAnimationFrame(frame); });
 window.__nfl = { R, E, GAMES, buildPlay };
 })();
