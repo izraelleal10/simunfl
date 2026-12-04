@@ -50,6 +50,7 @@ export async function collectNBA({ fetch: f = fetch, now = new Date(), log = () 
 
   // 2) Estadísticas por jugador (una sola llamada)
   try {
+    if (!season) { const d = new Date(); season = d.getUTCFullYear() + (d.getUTCMonth() >= 9 ? 1 : 0); }
     const st = await gj(`${NBA_STATS}?region=us&lang=en&contentorigin=espn&isqualified=false&page=1&limit=700&sort=offensive.avgPoints:desc&season=${season}&seasontype=2`, 30000);
     const names = {}; (st.categories || []).forEach((c) => (names[c.name] = c.names));
     for (const p of st.athletes || []) {
